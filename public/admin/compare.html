@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Compare & Rank - Admin</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container navbar-content">
+            <div class="navbar-brand">Risk Assessment Platform</div>
+            <ul class="navbar-nav">
+                <li><a href="/admin/dashboard.html" class="navbar-link">Dashboard</a></li>
+                <li><a href="/admin/startup-users.html" class="navbar-link">Startup Users</a></li>
+                <li><a href="/admin/submissions.html" class="navbar-link">Submissions</a></li>
+                <li><a href="/admin/compare.html" class="navbar-link">Compare & Rank</a></li>
+                <li><a href="/admin/survey-builder.html" class="navbar-link">Survey Builder</a></li>
+                <li><span class="navbar-link" id="username-display"></span></li>
+                <li><button class="btn btn-sm btn-secondary" id="logout-btn">Logout</button></li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <h1>Compare & Rank Startups</h1>
+        <p class="text-secondary">Side-by-side comparison and ranking of startup assessments</p>
+
+        <div class="card mt-3 fade-in">
+            <h3>Ranking by Overall Risk Score</h3>
+            <p class="text-secondary">Lower scores indicate lower risk (better investment candidates)</p>
+
+            <div id="ranking-container">
+                <div class="text-center" style="padding: 2rem;">
+                    <div class="spinner" style="margin: 0 auto;"></div>
+                    <p class="mt-2">Loading rankings...</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mt-4 fade-in">
+            <h3>KPI Comparison</h3>
+            <div id="kpi-container">
+                <p class="text-secondary">Select startups above to compare KPIs</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        fetch('/admin/api/check-session')
+            .then(res => res.json())
+            .then(data => {
+                if (!data.authenticated) {
+                    window.location.href = '/admin/login.html';
+                } else {
+                    document.getElementById('username-display').textContent = data.username;
+                    loadRankings();
+                }
+            });
+
+        document.getElementById('logout-btn').addEventListener('click', async () => {
+            await fetch('/admin/api/logout', { method: 'POST' });
+            window.location.href = '/admin/login.html';
+        });
+
+        async function loadRankings() {
+            try {
+                const res = await fetch('/admin/api/submissions');
+                const submissions = await res.json();
+
+                // Sort by risk score (ascending - lower is better)
+                submissions.sort((a, b) => a.total_risk_score - b.total_risk_score);
+
+                displayRankings(submissions);
+                displayKPIComparison(submissions.slice(0, 5)); // Top 5
+            } catch (error) {
+                document.getElementById('ranking-container').innerHTML =
+                    '<p class="text-center text-danger">Failed to load rankings</p>';
+            }
+        }
+
+        function displayRankings(submissions) {
+            const container = document.getElementById('ranking-container');
+
+            if (submissions.length === 0) {
+                container.innerHTML = '<p class="text-center text-secondary" style="padding: 2rem;">No submissions to rank yet</p>';
+                return;
+            }
+
+            const table = `
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Startup Name</th>
+              <th>Overall Risk Score</th>
+              <th>Risk Band</th>
+              <th>Decision</th>
+              <th>Submitted</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${submissions.map((sub, index) => `
+              <tr>
+                <td><strong>#${index + 1}</strong></td>
+                <td>${sub.startup_name || sub.email}</td>
+                <td><strong>${sub.total_risk_score.toFixed(1)}</strong></td>
+                <td>${getRiskBadge(sub.risk_band)}</td>
+                <td style="max-width: 300px;">${sub.decision}</td>
+                <td>${new Date(sub.submitted_at).toLocaleDateString()}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+
+            container.innerHTML = table;
+        }
+
+        function displayKPIComparison(submissions) {
+            const container = document.getElementById('kpi-container');
+
+            if (submissions.length === 0) return;
+
+            const kpiNames = {
+                kpi_regulatory: 'Regulatory Risk',
+                kpi_unit_economics: 'Unit Economics',
+                kpi_growth_stability: 'Growth Stability',
+                kpi_customer_concentration: 'Customer Concentration',
+                kpi_execution_complexity: 'Execution Complexity',
+                kpi_exit_clarity: 'Exit Clarity'
+            };
+
+            const table = `
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Startup</th>
+              ${Object.values(kpiNames).map(name => `<th>${name}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${submissions.map(sub => {
+                const kpis = sub.kpi_scores;
+                return `
+                <tr>
+                  <td><strong>${sub.startup_name || sub.email}</strong></td>
+                  ${Object.keys(kpiNames).map(key => `
+                    <td>${kpis[key] ? kpis[key].toFixed(1) : 'N/A'}</td>
+                  `).join('')}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+
+            container.innerHTML = table;
+        }
+
+        function getRiskBadge(band) {
+            const badges = {
+                'Low Risk': 'badge-success',
+                'Medium Risk': 'badge-warning',
+                'High Risk': 'badge-danger'
+            };
+            return `<span class="badge ${badges[band] || 'badge-secondary'}">${band}</span>`;
+        }
+    </script>
+</body>
+
+</html>

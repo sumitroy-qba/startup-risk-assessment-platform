@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Survey Builder - Admin</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container navbar-content">
+            <div class="navbar-brand">Risk Assessment Platform</div>
+            <ul class="navbar-nav">
+                <li><a href="/admin/dashboard.html" class="navbar-link">Dashboard</a></li>
+                <li><a href="/admin/startup-users.html" class="navbar-link">Startup Users</a></li>
+                <li><a href="/admin/submissions.html" class="navbar-link">Submissions</a></li>
+                <li><a href="/admin/compare.html" class="navbar-link">Compare & Rank</a></li>
+                <li><a href="/admin/survey-builder.html" class="navbar-link">Survey Builder</a></li>
+                <li><span class="navbar-link" id="username-display"></span></li>
+                <li><button class="btn btn-sm btn-secondary" id="logout-btn">Logout</button></li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="flex justify-between items-center mb-3">
+            <div>
+                <h1>Survey Builder</h1>
+                <p class="text-secondary">Manage survey questions, weights, and scoring rules</p>
+            </div>
+            <a href="/admin/survey-preview.html" class="btn btn-primary">📋 Preview Survey</a>
+        </div>
+
+        <div class="alert alert-info mt-3">
+            <strong>Active Survey Version:</strong> Version 1 (Default)
+        </div>
+
+        <div class="card mt-3 fade-in">
+            <div class="card-header">
+                <h3 class="card-title">Questions</h3>
+            </div>
+            <div id="questions-container">
+                <div class="text-center" style="padding: 2rem;">
+                    <div class="spinner" style="margin: 0 auto;"></div>
+                    <p class="mt-2">Loading questions...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        fetch('/admin/api/check-session')
+            .then(res => res.json())
+            .then(data => {
+                if (!data.authenticated) {
+                    window.location.href = '/admin/login.html';
+                } else {
+                    document.getElementById('username-display').textContent = data.username;
+                    loadQuestions();
+                }
+            });
+
+        document.getElementById('logout-btn').addEventListener('click', async () => {
+            await fetch('/admin/api/logout', { method: 'POST' });
+            window.location.href = '/admin/login.html';
+        });
+
+        async function loadQuestions() {
+            try {
+                const res = await fetch('/admin/api/survey-version/active');
+                const version = await res.json();
+                displayQuestions(version.questions);
+            } catch (error) {
+                document.getElementById('questions-container').innerHTML =
+                    '<p class="text-center text-danger">Failed to load questions</p>';
+            }
+        }
+
+        function displayQuestions(questions) {
+            const container = document.getElementById('questions-container');
+
+            // Group by section
+            const sections = {};
+            questions.forEach(q => {
+                if (!sections[q.section]) sections[q.section] = [];
+                sections[q.section].push(q);
+            });
+
+            const sectionNames = {
+                'A': 'Basic Info',
+                'B': 'Offering & Product',
+                'C': 'Market & Geography',
+                'D': 'Regulatory & Compliance',
+                'E': 'IP (Patents/Trademarks)',
+                'F': 'Revenue Model & Unit Economics',
+                'G': 'Market Sizing',
+                'H': 'Revenue & Growth',
+                'I': 'Customer Contracts',
+                'J': '3-Year Expense Plans',
+                'K': 'Exit Strategy',
+                'L': 'Self-Reported Risks'
+            };
+
+            let html = '';
+            Object.keys(sections).sort().forEach(section => {
+                html += `
+          <div class="mb-4">
+            <h4 style="color: var(--primary); margin-bottom: 1rem;">
+              Section ${section}: ${sectionNames[section]}
+            </h4>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Question</th>
+                  <th>Type</th>
+                  <th>Required</th>
+                  <th>Weight</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sections[section].map(q => `
+                  <tr>
+                    <td>${q.label}</td>
+                    <td><span class="badge badge-secondary">${q.type}</span></td>
+                    <td>${q.required ? '✓' : '-'}</td>
+                    <td>${q.weight}</td>
+                    <td>
+                      <button class="btn btn-sm btn-secondary" onclick="editQuestion(${q.id})">Edit</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        window.editQuestion = function (id) {
+            alert('Question editing interface would open here. This allows admins to modify question labels, weights, and scoring rules.');
+        };
+    </script>
+</body>
+
+</html>
